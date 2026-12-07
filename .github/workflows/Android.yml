@@ -23,10 +23,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle 8.7
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+
+      - name: Extract project ZIP if present
+        shell: bash
+        run: |
+          ZIP=$(find . -maxdepth 3 -type f -iname "*.zip" | head -n 1)
+
+          if [ -n "$ZIP" ]; then
+            echo "Extracting: $ZIP"
+            mkdir -p extracted
+            unzip -o "$ZIP" -d extracted
+          else
+            echo "No ZIP found. Checking existing project files."
+          fi
 
       - name: Find Android project
         shell: bash
@@ -35,18 +48,20 @@ jobs:
             -not -path "*/.gradle/*" | head -n 1)
 
           if [ -z "$SETTINGS" ]; then
-            echo "settings.gradle not found"
+            echo "ERROR: settings.gradle not found"
+            echo "Repository files:"
+            find . -maxdepth 5 -type f | sort
             exit 1
           fi
 
           DIR=$(dirname "$SETTINGS")
           echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
-          echo "Project found: $DIR"
+          echo "Found project: $DIR"
 
       - name: Configure Android SDK
         shell: bash
         run: |
-          export ANDROID_HOME=/usr/local/lib/android/sdk
+          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
 
           SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" \
@@ -56,9 +71,6 @@ jobs:
             echo "sdkmanager not found"
             exit 1
           fi
-
-          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          echo "Using $SDKMANAGER"
 
           yes | "$SDKMANAGER" \
             --sdk_root="$ANDROID_HOME" --licenses || true
