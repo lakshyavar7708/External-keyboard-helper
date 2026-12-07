@@ -2,10 +2,12 @@
 name: Build TV Keyboard Helper APK
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -21,27 +23,46 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Gradle 8.7
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Locate Android project
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Find Android project
         shell: bash
         run: |
-          if [ -f settings.gradle ]; then
-            echo "PROJECT_DIR=." >> "$GITHUB_ENV"
-          elif [ -f TVKeyboardHelper/settings.gradle ]; then
-            echo "PROJECT_DIR=TVKeyboardHelper" >> "$GITHUB_ENV"
-          else
-            echo "settings.gradle not found"
+          SETTINGS_FILE=$(find . -type f -name "settings.gradle" \
+            -not -path "*/.gradle/*" | head -n 1)
+
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: settings.gradle not found anywhere!"
+            find . -maxdepth 4 -type f | sort | head -200
             exit 1
           fi
 
-      - name: Build Debug APK
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Found project: $PROJECT_DIR"
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
+            echo "ERROR: app/build.gradle not found!"
+            exit 1
+          fi
+
+      - name: Install Android SDK packages
         run: |
-          cd "$PROJECT_DIR"
-          gradle --no-daemon clean assembleDebug
+          sdkmanager "platforms;android-35" \
+                     "build-tools;35.0.0"
+          yes | sdkmanager --licenses
+
+      - name: Build APK
+        run: |
+          gradle -p "$PROJECT_DIR" \
+            --no-daemon clean assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
